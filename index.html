@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bloom Widget</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0d0509;
+      --fg: #ffe8f0;
+      --accent: #ff4d8d;
+      --panel: rgba(24, 10, 18, 0.78);
+      --border: rgba(255, 130, 175, 0.25);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .pill {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      color: var(--fg);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .code-drawer {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: 14px;
+      max-height: 36vh;
+      overflow: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #ffd6e5;
+      display: none;
+      z-index: 10;
+      white-space: pre;
+    }
+
+    .code-drawer.open {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <button class="pill" id="actionBtn" type="button">Рассыпать</button>
+    <button class="pill" id="codeBtn" type="button">bloom.py</button>
+  </div>
+
+  <canvas id="scene"></canvas>
+
+  <pre class="code-drawer" id="codeDrawer">def bloom_step(t, petals=180):
+    bloom = min(1.0, max(0.0, t / 2.2))
+    for i in range(petals):
+        angle = i * 2.3999632
+        radius = (i / petals) ** 0.5 * bloom
+        yield angle, radius</pre>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.themeParams?.bg_color) {
+        document.documentElement.style.setProperty("--bg", tg.themeParams.bg_color);
+      }
+      if (tg.MainButton) {
+        tg.MainButton.setText("Отправить в чат");
+        tg.MainButton.show();
+        tg.MainButton.onClick(() => {
+          tg.sendData(JSON.stringify({ event: "rose_bloom_opened" }));
+        });
+      }
+    }
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const actionBtn = document.getElementById("actionBtn");
+    const codeBtn = document.getElementById("codeBtn");
+    const codeDrawer = document.getElementById("codeDrawer");
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    const COUNT = 520;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    let mode = "bloom"; // "bloom" | "scatter"
+    let startTime = performance.now();
+    let scatterTime = 0;
+
+    const particles = Array.from({ length: COUNT }, (_, i) => {
+      const t = i / COUNT;
+      const angle = i * goldenAngle;
+      const ring = Math.sqrt(t);
+      const layer = Math.floor(t * 6);
+      return {
+        angle,
+        ring,
+        layer,
+        x: width / 2,
+        y: height / 2,
+        vx: 0,
+        vy: 0,
+        size: 1.6 + (1 - ring) * 3.2,
+        hue: 332 + layer * 4 + (Math.random() - 0.5) * 10,
+        light: 44 + ring * 34,
+        alpha: 0.85,
+        phase: Math.random() * Math.PI * 2
+      };
+    });
+
+    function triggerScatter() {
+      mode = "scatter";
+      scatterTime = performance.now();
+      actionBtn.textContent = "Собрать";
+
+      const cx = width / 2;
+      const cy = height / 2 - 12;
+      for (const p of particles) {
+        const dx = p.x - cx;
+        const dy = p.y - cy;
+        const dist = Math.hypot(dx, dy) || 1;
+        const speed = 1.4 + Math.random() * 4.2;
+        p.vx = (dx / dist) * speed + (Math.random() - 0.5) * 1.6;
+        p.vy = (dy / dist) * speed - 0.8 - Math.random() * 1.8;
+      }
+    }
+
+    function triggerBloom() {
+      mode = "bloom";
+      startTime = performance.now();
+      actionBtn.textContent = "Рассыпать";
+    }
+
+    actionBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (mode === "bloom") triggerScatter();
+      else triggerBloom();
+    });
+
+    codeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      codeDrawer.classList.toggle("open");
+    });
+
+    canvas.addEventListener("click", () => {
+      if (mode === "bloom") triggerScatter();
+      else triggerBloom();
+    });
+
+    function render(now) {
+      const cx = width / 2;
+      const cy = height / 2 - 12;
+      const baseRadius = Math.min(width, height) * 0.34;
+
+      ctx.fillStyle = "rgba(13, 5, 9, 0.22)";
+      ctx.fillRect(0, 0, width, height);
+
+      const bloomProgress = Math.min(1, (now - startTime) / 2000);
+      const ease = 1 - Math.pow(1 - bloomProgress, 3);
+      const scatterAge = (now - scatterTime) / 1000;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      for (const p of particles) {
+        if (mode === "bloom") {
+          const sway = Math.sin(now * 0.0014 + p.phase) * 0.04;
+          const petalFold = 1 + 0.22 * Math.sin(p.angle * 5 + p.layer);
+          const r = p.ring * baseRadius * ease * petalFold;
+          const theta = p.angle + sway + bloomProgress * 0.45;
+
+          const targetX = cx + Math.cos(theta) * r;
+          const targetY = cy + Math.sin(theta) * r * 0.92 - (1 - p.ring) * 18 * ease;
+
+          p.x += (targetX - p.x) * 0.14;
+          p.y += (targetY - p.y) * 0.14;
+          p.alpha = 0.25 + 0.7 * ease;
+        } else {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vx *= 0.985;
+          p.vy = p.vy * 0.985 + 0.03;
+          p.alpha = Math.max(0, 1 - scatterAge / 2.6);
+        }
+
+        if (p.alpha <= 0.01) continue;
+        ctx.beginPath();
+        ctx.fillStyle = `hsla(${p.hue}, 92%, ${p.light}%, ${p.alpha})`;
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
