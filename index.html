@@ -3,15 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Bloom Widget</title>
+  <title>Galaxy Vortex Widget</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg: #0d0509;
-      --fg: #ffe8f0;
-      --accent: #ff4d8d;
-      --panel: rgba(24, 10, 18, 0.78);
-      --border: rgba(255, 130, 175, 0.25);
+      --bg: #050814;
+      --fg: #e7f0ff;
+      --panel: rgba(11, 18, 38, 0.78);
+      --border: rgba(120, 185, 255, 0.25);
     }
 
     * {
@@ -74,7 +73,7 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 11.5px;
       line-height: 1.45;
-      color: #ffd6e5;
+      color: #cfe4ff;
       display: none;
       z-index: 10;
       white-space: pre;
@@ -88,17 +87,17 @@
 <body>
   <div class="hud">
     <button class="pill" id="actionBtn" type="button">Рассыпать</button>
-    <button class="pill" id="codeBtn" type="button">bloom.py</button>
+    <button class="pill" id="codeBtn" type="button">vortex.py</button>
   </div>
 
   <canvas id="scene"></canvas>
 
-  <pre class="code-drawer" id="codeDrawer">def bloom_step(t, petals=180):
-    bloom = min(1.0, max(0.0, t / 2.2))
-    for i in range(petals):
-        angle = i * 2.3999632
-        radius = (i / petals) ** 0.5 * bloom
-        yield angle, radius</pre>
+  <pre class="code-drawer" id="codeDrawer">def vortex_point(i, n, t, arms=4):
+    ratio = i / n
+    arm = i % arms
+    angle = ratio * 9.5 + arm * (6.283185 / arms) + t * 0.8
+    radius = (ratio ** 0.72)
+    return angle, radius</pre>
 
   <script>
     const tg = window.Telegram?.WebApp;
@@ -112,7 +111,7 @@
         tg.MainButton.setText("Отправить в чат");
         tg.MainButton.show();
         tg.MainButton.onClick(() => {
-          tg.sendData(JSON.stringify({ event: "rose_bloom_opened" }));
+          tg.sendData(JSON.stringify({ event: "galaxy_vortex_opened" }));
         });
       }
     }
@@ -139,30 +138,28 @@
     window.addEventListener("resize", resize);
     resize();
 
-    const COUNT = 520;
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    let mode = "bloom"; // "bloom" | "scatter"
+    const COUNT = 640;
+    const ARMS = 4;
+    let mode = "orbit"; // "orbit" | "scatter"
     let startTime = performance.now();
     let scatterTime = 0;
 
     const particles = Array.from({ length: COUNT }, (_, i) => {
-      const t = i / COUNT;
-      const angle = i * goldenAngle;
-      const ring = Math.sqrt(t);
-      const layer = Math.floor(t * 6);
+      const ratio = i / COUNT;
+      const arm = i % ARMS;
+      const spread = (Math.random() - 0.5) * 0.55;
       return {
-        angle,
-        ring,
-        layer,
+        ratio,
+        arm,
+        spread,
         x: width / 2,
         y: height / 2,
         vx: 0,
         vy: 0,
-        size: 1.6 + (1 - ring) * 3.2,
-        hue: 332 + layer * 4 + (Math.random() - 0.5) * 10,
-        light: 44 + ring * 34,
-        alpha: 0.85,
-        phase: Math.random() * Math.PI * 2
+        size: 1.1 + (1 - ratio) * 2.8,
+        hue: 195 + ratio * 115 + arm * 12,
+        light: 55 + (1 - ratio) * 28,
+        alpha: 0.85
       };
     });
 
@@ -172,27 +169,27 @@
       actionBtn.textContent = "Собрать";
 
       const cx = width / 2;
-      const cy = height / 2 - 12;
+      const cy = height / 2;
       for (const p of particles) {
         const dx = p.x - cx;
         const dy = p.y - cy;
         const dist = Math.hypot(dx, dy) || 1;
-        const speed = 1.4 + Math.random() * 4.2;
-        p.vx = (dx / dist) * speed + (Math.random() - 0.5) * 1.6;
-        p.vy = (dy / dist) * speed - 0.8 - Math.random() * 1.8;
+        const speed = 1.6 + Math.random() * 4.6;
+        p.vx = (dx / dist) * speed + (-dy / dist) * 1.4;
+        p.vy = (dy / dist) * speed + (dx / dist) * 1.4;
       }
     }
 
-    function triggerBloom() {
-      mode = "bloom";
+    function triggerOrbit() {
+      mode = "orbit";
       startTime = performance.now();
       actionBtn.textContent = "Рассыпать";
     }
 
     actionBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (mode === "bloom") triggerScatter();
-      else triggerBloom();
+      if (mode === "orbit") triggerScatter();
+      else triggerOrbit();
     });
 
     codeBtn.addEventListener("click", (e) => {
@@ -201,49 +198,51 @@
     });
 
     canvas.addEventListener("click", () => {
-      if (mode === "bloom") triggerScatter();
-      else triggerBloom();
+      if (mode === "orbit") triggerScatter();
+      else triggerOrbit();
     });
 
     function render(now) {
       const cx = width / 2;
-      const cy = height / 2 - 12;
-      const baseRadius = Math.min(width, height) * 0.34;
+      const cy = height / 2;
+      const maxR = Math.min(width, height) * 0.42;
 
-      ctx.fillStyle = "rgba(13, 5, 9, 0.22)";
+      ctx.fillStyle = "rgba(5, 8, 20, 0.22)";
       ctx.fillRect(0, 0, width, height);
 
-      const bloomProgress = Math.min(1, (now - startTime) / 2000);
-      const ease = 1 - Math.pow(1 - bloomProgress, 3);
+      const grow = Math.min(1, (now - startTime) / 1800);
+      const ease = 1 - Math.pow(1 - grow, 3);
+      const spin = now * 0.00065;
       const scatterAge = (now - scatterTime) / 1000;
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
       for (const p of particles) {
-        if (mode === "bloom") {
-          const sway = Math.sin(now * 0.0014 + p.phase) * 0.04;
-          const petalFold = 1 + 0.22 * Math.sin(p.angle * 5 + p.layer);
-          const r = p.ring * baseRadius * ease * petalFold;
-          const theta = p.angle + sway + bloomProgress * 0.45;
+        if (mode === "orbit") {
+          const armAngle = (p.arm / ARMS) * Math.PI * 2;
+          const twist = p.ratio * 7.5 + p.spread;
+          const theta = armAngle + twist + spin * (1.4 - p.ratio * 0.6);
+          const r = Math.pow(p.ratio, 0.72) * maxR * ease;
+          const tiltY = 0.62 + 0.08 * Math.sin(now * 0.0008);
 
           const targetX = cx + Math.cos(theta) * r;
-          const targetY = cy + Math.sin(theta) * r * 0.92 - (1 - p.ring) * 18 * ease;
+          const targetY = cy + Math.sin(theta) * r * tiltY;
 
-          p.x += (targetX - p.x) * 0.14;
-          p.y += (targetY - p.y) * 0.14;
+          p.x += (targetX - p.x) * 0.13;
+          p.y += (targetY - p.y) * 0.13;
           p.alpha = 0.25 + 0.7 * ease;
         } else {
           p.x += p.vx;
           p.y += p.vy;
           p.vx *= 0.985;
-          p.vy = p.vy * 0.985 + 0.03;
+          p.vy *= 0.985;
           p.alpha = Math.max(0, 1 - scatterAge / 2.6);
         }
 
         if (p.alpha <= 0.01) continue;
         ctx.beginPath();
-        ctx.fillStyle = `hsla(${p.hue}, 92%, ${p.light}%, ${p.alpha})`;
+        ctx.fillStyle = `hsla(${p.hue}, 95%, ${p.light}%, ${p.alpha})`;
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
       }
